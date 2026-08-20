@@ -93,17 +93,21 @@ pipeline {
 
     post {
         always {
+            // archiveArtifacts 是 Jenkins 核心步骤，无需插件。
+            // 覆盖率 HTML 报告随 reports/** 一并归档，可从构建页面下载。
             archiveArtifacts artifacts: 'dist/*, reports/**',
                              allowEmptyArchive: true,
                              fingerprint: true
-            publishHTML(target: [
-                reportName : "覆盖率报告 (${env.STUDENT_ID})",
-                reportDir  : 'reports/htmlcov',
-                reportFiles: 'index.html',
-                keepAll    : true,
-                alwaysLinkToLastBuild: true,
-                allowMissing: true
-            ])
+
+            // 这里原先调用了 publishHTML（HTML Publisher 插件提供），
+            // 用于把覆盖率报告挂成 Jenkins 页面上的一个入口。
+            // 实测该插件未随建议插件集安装，导致 Groovy 无法解析该方法名，
+            // 抛 NoSuchMethodError：五个 stage 全部成功后仍以 FAILURE 收尾。
+            // 这是一个典型的"CI 配置引用了未安装插件"问题——报错发生在
+            // post 块而非任何 stage 内，因此表面上看"一切正常但最后失败"。
+            // 覆盖率数据已由上面的 archiveArtifacts 归档，报告所需的
+            // 测试结果页面由 junit 步骤提供（Jenkins 核心功能），
+            // 故直接移除该步骤而非引入额外插件依赖。
         }
         success {
             echo "流水线通过 | 学号 ${env.STUDENT_ID}"
