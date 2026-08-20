@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scholarprobe"
+version = "0.3.0"
+description = "OpenAlex 学术检索服务的轻量客户端 —— 软件测试综合实验 2026"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "房楠楠 (SX2524024)" }]
+keywords = ["software-testing", "rest-api", "openalex", "pytest"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "pyyaml>=6.0",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+scholarprobe = "scholarprobe.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+# --strict-markers: 拼错 marker 名时立刻报错，而不是静默当成没标记
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+]
+markers = [
+    "live: 需要访问真实公网服务，非确定性，CI 默认跳过",
+    "contract: 契约测试，校验响应结构是否符合约定",
+    "slow: 单个用例预期耗时超过 5 秒",
+]
+
+[tool.coverage.run]
+source = ["scholarprobe"]
+branch = true
+
+[tool.coverage.report]
+# 排除仅在真实网络下才走到的分支，避免覆盖率数字失真
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4"]
+ignore = ["E501"]

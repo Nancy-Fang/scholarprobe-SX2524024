@@ -1,0 +1,88 @@
+# 联网契约测试 —— 定时执行，与主流水线隔离
+# 学号 SX2524024  姓名 房楠楠
+#
+# 为什么单独一个 workflow：
+# 实测被测服务（api.openalex.org）成功率约 3/6、p50≈4.9 s、最大 11.7 s，
+# 14 个联网用例总耗时 405 s。若混进每次提交都跑的主流水线，会造成
+#   (1) 大量因网络抖动导致的假失败，红绿信号失去意义；
+#   (2) 每次提交多等 7 分钟，反馈速度被拖垮。
+# 拆成定时任务后，主流水线保持 30 秒内出结果，契约变更仍能在一天内发现。
+#
+# 契约测试的价值在于回答："服务端行为是否发生了我们不知道的变化？"
+# 这个问题按天检查足够，不必按提交检查。
+
+name: Nightly Contract Tests
+
+on:
+  schedule:
+    - cron: "23 18 * * *"      # UTC 18:23 = 北京时间 02:23，错开整点高峰
+  workflow_dispatch:            # 也允许手工触发，便于演示与截图
+
+jobs:
+  contract:
+    name: 真实服务契约测试
+    runs-on: ubuntu-latest
+    # 联网用例慢且可能卡住，必须设超时上限，否则会占满 CI 额度
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: 打印身份与运行信息
+        run: |
+          echo "学号: SX2524024  姓名: 房楠楠"
+          echo "运行时间: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          echo "被测服务: https://api.openalex.org"
+
+      - name: 探测服务可达性（先探再测，便于区分故障类型）
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 \
+              -A "ScholarProbe/SX2524024-FangNannan (CI-nightly)" \
+              "https://api.openalex.org/works?per-page=1&select=id&mailto=${{ secrets.OPENALEX_MAILTO || 'ci@example.com' }}" || echo "000")
+            echo "第 $i 次探测: HTTP $code"
+            sleep 2
+          done
+
+      - name: 运行联网契约测试
+        env:
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO || 'ci-sx2524024@example.com' }}
+        run: |
+          pytest -m live -v \
+                 --junitxml=reports/junit-live.xml \
+                 --durations=20 \
+                 -o junit_family=xunit2
+
+      - name: 上传契约测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contract-test-report
+          path: reports/
+          retention-days: 90     # 契约测试报告保留更久，便于回溯服务端何时变更
+
+      - name: 汇总到摘要页
+        if: always()
+        run: |
+          {
+            echo "## 联网契约测试（Nightly）"
+            echo ""
+            echo "学号 SX2524024 | 姓名 房楠楠"
+            echo ""
+            echo "被测服务: api.openalex.org"
+            echo "运行结果: ${{ job.status }}"
+            echo ""
+            echo "注：本任务的失败可能源于网络故障而非契约破坏，"
+            echo "需查阅上传的报告区分两者。"
+          } >> $GITHUB_STEP_SUMMARY

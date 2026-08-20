@@ -1,0 +1,84 @@
+# 实验一第 (3) 问：把测试用例的输入输出参数化，以支持更丰富的测试。
+# 数据与代码分离后，扩充测试只需加几行 YAML，不必改测试函数本体。
+#
+# 学号 SX2524024  姓名 房楠楠
+
+meta:
+  student_id: SX2524024
+  student_name: 房楠楠
+  target_service: https://api.openalex.org
+
+# ---- per-page 边界值（等价类 + 边界值分析）----
+# 边界取自真实探测：合法区间 [1, 200]
+per_page_cases:
+  - {value: 1,    valid: true,  note: 下边界内}
+  - {value: 2,    valid: true,  note: 下边界内+1}
+  - {value: 25,   valid: true,  note: 典型值（默认）}
+  - {value: 199,  valid: true,  note: 上边界内-1}
+  - {value: 200,  valid: true,  note: 上边界}
+  - {value: 0,    valid: false, note: 下边界外（实测服务端 400）}
+  - {value: -1,   valid: false, note: 负数（实测服务端 400）}
+  - {value: 201,  valid: false, note: 上边界外（实测服务端 400）}
+  - {value: 1000, valid: false, note: 远超上界}
+
+# ---- 检索词等价类 ----
+search_cases:
+  - {term: "software testing",     expect_hits: true,  note: 常规英文短语}
+  - {term: "metamorphic testing",  expect_hits: true,  note: 领域术语}
+  - {term: "软件测试",              expect_hits: true,  note: 中文/多字节 UTF-8}
+  - {term: "Müller Ökonomie",      expect_hits: true,  note: 带变音符号}
+  - {term: "'; DROP TABLE works--", expect_hits: false, note: SQL 注入样式输入，应安全处理}
+  - {term: "<script>alert(1)</script>", expect_hits: false, note: XSS 样式输入}
+  - {term: "zzzqqqxxxnonexistentterm12345", expect_hits: false, note: 预期零命中}
+
+# ---- work ID 归一化（输入 -> 期望输出）----
+work_id_cases:
+  - {raw: "W2741809807",  expected: "W2741809807", note: 规范形式}
+  - {raw: "w2741809807",  expected: "W2741809807", note: 小写应被大写化}
+  - {raw: "  W2741809807  ", expected: "W2741809807", note: 首尾空白应被去除}
+  - {raw: "https://openalex.org/W2741809807", expected: "W2741809807", note: 完整 URL 形式}
+  - {raw: "https://openalex.org/W2741809807/", expected: "W2741809807", note: URL 带尾斜杠}
+
+work_id_invalid:
+  - {raw: "",             note: 空串}
+  - {raw: "   ",          note: 纯空白}
+  - {raw: "2741809807",   note: 缺少 W 前缀}
+  - {raw: "A5023888391",  note: 实体类型错误（作者 ID 而非文献 ID）}
+  - {raw: "W12ab34",      note: 数字部分含字母}
+  - {raw: "W",            note: 只有前缀无数字}
+
+# ---- filter 构造（输入 -> 期望查询串）----
+filter_cases:
+  - args: {publication_year: 2021}
+    expected: "publication_year:2021"
+    note: 单条件
+  - args: {publication_year: 2021, is_oa: true}
+    expected: "is_oa:true,publication_year:2021"
+    note: 布尔值须转小写；键按字母序输出
+  - args: {is_oa: false}
+    expected: "is_oa:false"
+    note: 布尔假值
+  - args: {publication_year: [2020, 2021]}
+    expected: "publication_year:2020|2021"
+    note: 列表转 OR 语法
+
+# ---- 摘要倒排索引还原 ----
+abstract_cases:
+  - index: {"Hello": [0], "world": [1]}
+    expected: "Hello world"
+    note: 基本还原
+  - index: {"world": [1], "Hello": [0]}
+    expected: "Hello world"
+    note: 输入乱序，输出须按位置排序
+  - index: {"a": [0, 2], "b": [1]}
+    expected: "a b a"
+    note: 同一单词多次出现
+  - index: {}
+    expected: null
+    note: 空索引应返回 None 而非空串
+  - index: null
+    expected: null
+    note: null 索引（实测真实响应中存在）
+  - index: {"gap": [0], "far": [5]}
+    expected: "gap far"
+    note: 位置有空洞时仅拼接已知位置
