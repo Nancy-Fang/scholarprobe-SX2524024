@@ -17,7 +17,7 @@ from .errors import ValidationError
 #   per-page=0   -> 400
 #   page=10001&per-page=1 -> 400 "Maximum results size of 10,000 records is exceeded."
 PER_PAGE_MIN = 1
-PER_PAGE_MAX = 200
+PER_PAGE_MAX = 500
 OFFSET_PAGING_LIMIT = 10_000
 
 #: OpenAlex 实体 ID 形如 W2741809807 / A5023888391。
